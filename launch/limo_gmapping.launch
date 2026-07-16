@@ -1,0 +1,126 @@
+<?xml version="1.0"?>
+<launch>
+
+    <!-- 기본 인수 -->
+    <arg name="robot_namespace" default="/"/>
+    <arg name="robot_name" default="limo"/>
+
+    <arg name="use_sim_time" default="true"/>
+
+    <!-- 초기 위치 -->
+    <arg name="x" default="-2.0"/>
+    <arg name="y" default="-0.5"/>
+    <arg name="z" default="0.1"/>
+    <arg name="yaw" default="0.0"/>
+
+    <!-- GMapping 설정 -->
+    <arg name="scan_topic" default="/scan"/>
+    <arg name="map_frame" default="map"/>
+    <arg name="odom_frame" default="odom"/>
+    <arg name="base_frame" default="base_footprint"/>
+
+    <!-- RViz 실행 여부 -->
+    <arg name="rviz" default="true"/>
+
+    <!-- Gazebo 시뮬레이션 시간 -->
+    <param name="use_sim_time" value="$(arg use_sim_time)"/>
+
+    <!-- LIMO URDF 로드 -->
+    <param name="robot_description"
+           command="$(find xacro)/xacro
+                    '$(find limo_description)/urdf/limo_four_diff.xacro'
+                    robot_namespace:=$(arg robot_namespace)"/>
+
+    <!-- Gazebo에 LIMO 모델 생성 -->
+    <!-- Gazebo world는 먼저 실행되어 있어야 함 -->
+    <node name="spawn_limo_model"
+          pkg="gazebo_ros"
+          type="spawn_model"
+          output="screen"
+          args="-urdf
+                -param robot_description
+                -model $(arg robot_name)
+                -x $(arg x)
+                -y $(arg y)
+                -z $(arg z)
+                -Y $(arg yaw)
+                -unpause"/>
+
+    <!-- Joint state controller 설정 로드 -->
+    <rosparam file="$(find limo_gazebo_sim)/config/limo_four_diff_control.yaml"
+              command="load"/>
+
+    <!-- Joint states 발행용 controller -->
+    <node name="controller_spawner"
+          pkg="controller_manager"
+          type="spawner"
+          respawn="false"
+          output="screen"
+          args="limo_state_controller"/>
+
+    <!-- URDF 기반 TF 발행 -->
+    <node name="robot_state_publisher"
+          pkg="robot_state_publisher"
+          type="robot_state_publisher"
+          output="screen">
+        <param name="publish_frequency" value="50.0"/>
+    </node>
+
+    <!-- GMapping -->
+    <node name="slam_gmapping"
+          pkg="gmapping"
+          type="slam_gmapping"
+          output="screen">
+
+        <remap from="scan" to="$(arg scan_topic)"/>
+
+        <param name="map_frame" value="$(arg map_frame)"/>
+        <param name="odom_frame" value="$(arg odom_frame)"/>
+        <param name="base_frame" value="$(arg base_frame)"/>
+
+        <param name="map_update_interval" value="2.0"/>
+        <param name="transform_publish_period" value="0.05"/>
+
+        <param name="delta" value="0.05"/>
+
+        <param name="xmin" value="-20.0"/>
+        <param name="ymin" value="-20.0"/>
+        <param name="xmax" value="20.0"/>
+        <param name="ymax" value="20.0"/>
+
+        <param name="linearUpdate" value="0.1"/>
+        <param name="angularUpdate" value="0.1"/>
+        <param name="temporalUpdate" value="1.0"/>
+
+        <param name="particles" value="30"/>
+        <param name="minimumScore" value="50"/>
+        <param name="resampleThreshold" value="0.5"/>
+
+        <param name="maxRange" value="12.0"/>
+        <param name="maxUrange" value="10.0"/>
+
+        <param name="kernelSize" value="1"/>
+        <param name="iterations" value="5"/>
+        <param name="sigma" value="0.05"/>
+        <param name="lsigma" value="0.075"/>
+        <param name="ogain" value="3.0"/>
+
+        <param name="lstep" value="0.05"/>
+        <param name="astep" value="0.05"/>
+
+        <param name="srr" value="0.1"/>
+        <param name="srt" value="0.2"/>
+        <param name="str" value="0.1"/>
+        <param name="stt" value="0.2"/>
+
+    </node>
+
+    <!-- RViz -->
+    <group if="$(arg rviz)">
+        <node name="rviz"
+              pkg="rviz"
+              type="rviz"
+              output="screen"/>
+    </group>
+
+</launch>
